@@ -37,6 +37,9 @@ export async function connect(url: string, token: string): Promise<Connection> {
   if (!/^[a-zA-Z0-9_-]{32,128}$/.test(connection.token)) {
     throw new Error("Enter the access code from your HetAI server.");
   }
+  if (/^sk-or-v1-/i.test(connection.token)) {
+    throw new Error("That looks like an OpenRouter API key. Enter HETAI_ACCESS_TOKEN from Render instead.");
+  }
   const timeout = new AbortController();
   const timer = setTimeout(() => timeout.abort(), 90000);
   try {
@@ -46,7 +49,9 @@ export async function connect(url: string, token: string): Promise<Connection> {
     const check = await fetch(connection.url + "/api/transcribe/status", {
       ...options, headers: authHeaders(connection),
     });
-    if (check.status === 401 || check.status === 403) throw new Error("The server rejected the access code.");
+    if (check.status === 401 || check.status === 403) {
+      throw new Error("The server rejected the access code. It must exactly match HETAI_ACCESS_TOKEN in Render, not OPENROUTER_API_KEY.");
+    }
     if (!check.ok) throw new Error("The server isn't ready. Check its configuration.");
     return connection;
   } finally { clearTimeout(timer); }

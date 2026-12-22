@@ -35,11 +35,11 @@ export function ServerSettings({ current, busy, onSave }: {
           autoCapitalize="none" autoCorrect="off" spellCheck={false}
           onChange={event => { setUrl(event.target.value); setToken(""); setError(""); }} disabled={busy || pending} />
       </label>
-      <label>Access code
-        <input type="password" value={token} placeholder="Server access code" autoComplete="off"
+      <label>Access code (HETAI_ACCESS_TOKEN)
+        <input type="password" value={token} placeholder="HETAI_ACCESS_TOKEN" autoComplete="off"
           onChange={event => setToken(event.target.value)} disabled={busy || pending} />
       </label>
-      <small>Enter the HETAI_ACCESS_TOKEN from your Render service's Environment settings. This is separate from your AI provider API key.</small>
+      <small>Enter the exact HETAI_ACCESS_TOKEN from Render. Never enter OPENROUTER_API_KEY or another provider key. Render keeps environment variables on the server; this code is saved only in this browser after connecting.</small>
       <small>Only connect a server you trust. It receives your access code, questions, recent context and approved playback audio. Changing servers clears this conversation.</small>
       {busy && <small>Pause listening and wait for any answer to finish before switching servers.</small>}
       {error && <small role="alert">{error}</small>}
