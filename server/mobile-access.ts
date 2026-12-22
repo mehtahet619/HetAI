@@ -5,6 +5,18 @@ export const hosted = process.env.RENDER === "true" || process.env.HETAI_HOSTED 
 // renderer uses "null" for fetch and "file://" for WebSocket upgrades.
 export const hostedOrigins = new Set(["https://appassets.androidplatform.net", "null", "file://"]);
 
+export function isHostedOrigin(origin: string | undefined, host: string | undefined): boolean {
+  if (!origin) return false;
+  if (hostedOrigins.has(origin)) return true;
+  if (!host) return false;
+  try {
+    const parsed = new URL(origin);
+    return parsed.protocol === "https:" && parsed.host.toLowerCase() === host.toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
 // A URL-safe token can be carried in a WebSocket protocol header without
 // putting credentials into request URLs or returning them as the protocol.
 export function validAccessToken(candidate: string | undefined, secret: string | undefined): boolean {

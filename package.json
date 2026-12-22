@@ -14,7 +14,7 @@
     "build:win": "npm run build && electron-builder --win",
     "build:android": "npm run build && node scripts/build-android.mjs",
     "preview": "vite preview",
-    "server": "tsx server/index.ts",
+    "server": "npm run build && tsx server/index.ts",
     "test": "vitest run"
   },
   "build": {

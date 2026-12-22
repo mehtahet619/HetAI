@@ -1,6 +1,6 @@
 # HetAI
 
-HetAI is a conversation assistant with an Electron desktop app and a native Android shell. Both package the React and TypeScript interface. The Node server runs locally on Windows or over HTTPS on Render.
+HetAI is a conversation assistant with a browser interface, an Electron desktop app and a native Android shell. The hosted Render service serves the web interface and API together at `https://hetai-api.onrender.com/`.
 
 ## Install and connect
 
@@ -17,9 +17,9 @@ Hosted requests send the question and up to eight recent messages through the se
 
 **Privacy Settings → Screen Capture Privacy** controls Android's [FLAG_SECURE](https://developer.android.com/security/fraud-prevention/activities) on the HetAI activity. It starts enabled and is saved locally. A screenshot or screen share may be blocked or blank. Results depend on Android, the device and the capture path. This switch is independent of playback permission.
 
-### Hosted server
+### Hosted web app and server
 
-The Render web service builds with `npm ci --include=dev --ignore-scripts`, starts with `npm run server` and checks `/api/health`. Hosted mode activates on Render or with `HETAI_HOSTED=1` and listens on `0.0.0.0:$PORT`. Local mode binds to loopback. Configure `OPENROUTER_API_KEY`, `NVIDIA_API_KEY` and a randomly generated `HETAI_ACCESS_TOKEN` of 32 to 128 URL-safe characters in the service's private environment. Never commit these values. Rotate the access code on Render if it is disclosed, then reconnect each device.
+Open [HetAI on Render](https://hetai-api.onrender.com/) in a browser to use the web interface. Choose **AI Settings**, enter the private HetAI access code and connect. The Render web service installs with `npm ci --include=dev --ignore-scripts`; `npm run server` builds the interface before starting the API and static web server. The public health check is at `/api/health`. Hosted mode activates on Render or with `HETAI_HOSTED=1` and listens on `0.0.0.0:$PORT`. Local mode binds to loopback. Configure `OPENROUTER_API_KEY`, `NVIDIA_API_KEY` and a randomly generated `HETAI_ACCESS_TOKEN` of 32 to 128 URL-safe characters in the service's private environment. Never commit these values. Rotate the access code on Render if it is disclosed, then reconnect each device.
 
 The health check is public. Hosted API requests require a bearer token and the transcription WebSocket authenticates through the subprotocol header. Hosted session routes are disabled. A successful status check confirms configuration only. Test an answer and a final transcript separately to verify both providers.
 

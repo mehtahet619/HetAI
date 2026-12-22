@@ -17,6 +17,7 @@ app.use(cors({
 }));
 if (hosted) {
   app.use((req, res, next) => {
+    if (!req.path.startsWith("/api/")) return next();
     if (req.method === "GET" && req.path === "/api/health") return next();
     const token = req.headers.authorization?.match(/^Bearer ([A-Za-z0-9_-]+)$/i)?.[1];
     if (!validAccessToken(token, process.env.HETAI_ACCESS_TOKEN)) {
@@ -214,6 +215,10 @@ app.delete("/api/sessions/:id", (req, res) => {
   saveDb();
   res.status(204).end();
 });
+
+if (hosted) {
+  app.use(express.static(path.resolve(process.cwd(), "dist")));
+}
 
 const port = Number(process.env.PORT || 8787);
 const host = hosted ? "0.0.0.0" : "127.0.0.1";

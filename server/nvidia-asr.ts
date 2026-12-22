@@ -11,7 +11,7 @@ import type { Server } from "node:http";
 import path from "node:path";
 import { WebSocket, WebSocketServer, type RawData } from "ws";
 import { validatePcm16 } from "./pcm-audio";
-import { hosted, hostedOrigins, validSocketProtocols } from "./mobile-access";
+import { hosted, isHostedOrigin, hostedOrigins, validSocketProtocols } from "./mobile-access";
 
 export const NEMOTRON_ASR_MODEL = "nvidia/nemotron-3.5-asr-streaming-0.6b";
 
@@ -88,7 +88,7 @@ export function attachNvidiaAsrGateway(server: Server): WebSocketServer {
   server.on("upgrade", (request, connection, head) => {
     const origin = request.headers.origin;
     const allowed = hosted
-      ? request.url === "/api/transcribe/stream" && origin && hostedOrigins.has(origin)
+      ? request.url === "/api/transcribe/stream" && isHostedOrigin(origin, request.headers.host)
         && validSocketProtocols(request.headers["sec-websocket-protocol"], process.env.HETAI_ACCESS_TOKEN)
       : request.url?.split("?")[0] === "/api/transcribe/stream" && (!origin || allowedOrigins.has(origin));
     if (!allowed) {

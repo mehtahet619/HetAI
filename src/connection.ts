@@ -15,7 +15,10 @@ export type Connection = { url: string; token: string };
 export const defaultHostedUrl = import.meta.env.VITE_HETAI_SERVER || "https://hetai-api.onrender.com";
 
 export function loadConnection(): Connection {
-  const url = localStorage.getItem("hetai.server") || (android ? defaultHostedUrl : localServer);
+  const isLocalOrigin = window.location.protocol === "file:" ||
+    window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
+  const defaultUrl = android ? defaultHostedUrl : isLocalOrigin ? localServer : window.location.origin;
+  const url = localStorage.getItem("hetai.server") || defaultUrl;
   return { url, token: localStorage.getItem("hetai.access") ?? "" };
 }
 

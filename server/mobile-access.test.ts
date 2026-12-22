@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hostedOrigins, validAccessToken, validSocketProtocols } from "./mobile-access";
+import { hostedOrigins, isHostedOrigin, validAccessToken, validSocketProtocols } from "./mobile-access";
 
 const token = "aB3_-f4K".repeat(5);
 
@@ -9,6 +9,13 @@ describe("Hosted mobile access", () => {
     expect(hostedOrigins.has("null")).toBe(true);
     expect(hostedOrigins.has("file://")).toBe(true);
     expect(hostedOrigins.has("https://example.com")).toBe(false);
+  });
+
+  it("allows the hosted web app to connect to its same-origin transcription socket", () => {
+    expect(isHostedOrigin("https://hetai-api.onrender.com", "hetai-api.onrender.com")).toBe(true);
+    expect(isHostedOrigin("https://example.com", "hetai-api.onrender.com")).toBe(false);
+    expect(isHostedOrigin("http://hetai-api.onrender.com", "hetai-api.onrender.com")).toBe(false);
+    expect(isHostedOrigin(undefined, "hetai-api.onrender.com")).toBe(false);
   });
 
   it("accepts a matching URL-safe token and fails closed when misconfigured", () => {
