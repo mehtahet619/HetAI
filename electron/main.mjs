@@ -1,9 +1,10 @@
-import { app, BrowserWindow, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, safeStorage, session, Tray } from "electron";
+import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, safeStorage, Tray } from "electron";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { getWindowsBuild, isCaptureExclusionApiSupported } from "./windows-capabilities.mjs";
 import { createCapturePrivacy } from "./capture-privacy.mjs";
+import { createWasapiLoopback } from "./wasapi-loopback.mjs";
 
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -17,6 +18,7 @@ app.on("browser-window-created", (_event, window) => capturePrivacy.initializeWi
 
 let mainWindow;
 let tray;
+let audioCapture;
 
 function hideWindow() {
   if (!mainWindow || mainWindow.isDestroyed()) return;
@@ -75,45 +77,18 @@ function createWindow() {
 }
 
 app.whenReady().then(async () => {
-  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback, details) => {
-    const mediaTypes = "mediaTypes" in details ? details.mediaTypes : undefined;
-    callback(permission === "display-capture" && mediaTypes?.includes("audio") && mediaTypes.includes("video"));
-  });
-  session.defaultSession.setDisplayMediaRequestHandler((request, callback) => {
-    if (!request.audioRequested || !mainWindow || mainWindow.isDestroyed()) {
-      callback(null);
-      return;
-    }
-    void (async () => {
-      try {
-        const { response } = await dialog.showMessageBox(mainWindow, {
-          type: "question",
-          title: "System audio permission",
-          message: "Allow HetAI to capture system audio?",
-          detail: "HetAI captures audio playing from this PC, not the microphone, and streams it to NVIDIA for transcription. Other desktop sounds may also be included. Screen Capture Privacy does not affect audio.",
-          buttons: ["Deny", "Allow system audio"],
-          defaultId: 0,
-          cancelId: 0,
-        });
-        if (response !== 1) {
-          callback(null);
-          return;
-        }
-        const sources = await desktopCapturer.getSources({
-          types: ["screen"],
-          thumbnailSize: { width: 0, height: 0 },
-        });
-        if (sources.length === 0) {
-          console.error("System audio capture was requested but no screen source is available.");
-          callback(null);
-          return;
-        }
-        callback({ video: sources[0], audio: "loopback" });
-      } catch (error) {
-        console.error("Could not start system audio capture:", error);
-        callback(null);
-      }
-    })();
+  const workerPath = app.isPackaged
+    ? path.join(process.resourcesPath, "audio-capture", "HetAI.AudioCapture.exe")
+    : path.join(__dirname, "../native/windows-audio-capture/publish/HetAI.AudioCapture.exe");
+  audioCapture = createWasapiLoopback({
+    executablePath: workerPath,
+    onAudio: pcm => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("audio:data", pcm);
+    },
+    onStopped: reason => {
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send("audio:stopped", reason);
+    },
+    onError: message => console.error("WASAPI capture:", message),
   });
   createWindow();
   const icon = await app.getFileIcon(process.execPath, { size: "small" });
@@ -135,6 +110,32 @@ app.whenReady().then(async () => {
 
 ipcMain.handle("secret:get", (_event, name) => getSecret(name));
 ipcMain.handle("secret:set", (_event, name, value) => setSecret(name, value));
+ipcMain.handle("audio:start", async event => {
+  if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents ||
+      event.senderFrame !== mainWindow.webContents.mainFrame) {
+    throw new Error("Only the main HetAI window can start audio capture.");
+  }
+  if (process.platform !== "win32") throw new Error("WASAPI loopback is available only on Windows.");
+  const { response } = await dialog.showMessageBox(mainWindow, {
+    type: "question",
+    title: "System audio permission",
+    message: "Allow HetAI to capture system audio?",
+    detail: "HetAI captures audio playing through the default Windows output and streams it to NVIDIA for transcription. Audio is not saved by HetAI. Other desktop sounds may also be included.",
+    buttons: ["Deny", "Allow system audio"],
+    defaultId: 0,
+    cancelId: 0,
+  });
+  if (response !== 1) return false;
+  await audioCapture.start();
+  return true;
+});
+ipcMain.handle("audio:stop", event => {
+  if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents ||
+      event.senderFrame !== mainWindow.webContents.mainFrame) {
+    throw new Error("Only the main HetAI window can stop audio capture.");
+  }
+  audioCapture.stop();
+});
 ipcMain.handle("overlay:toggle", () => { mainWindow.isVisible() ? hideWindow() : mainWindow.show(); });
 ipcMain.handle("window:minimize", () => mainWindow.minimize());
 ipcMain.handle("window:set-always-on-top", (_event, enabled) => {
@@ -158,4 +159,7 @@ ipcMain.handle("desktop:get-info", () => {
   };
 });
 
-app.on("will-quit", () => globalShortcut.unregisterAll());
+app.on("will-quit", () => {
+  audioCapture?.stop();
+  globalShortcut.unregisterAll();
+});

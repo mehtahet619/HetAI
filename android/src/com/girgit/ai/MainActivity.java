@@ -2,10 +2,8 @@ package com.girgit.ai;
 
 import android.Manifest;
 import android.app.Activity;
-import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Insets;
-import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -22,9 +20,9 @@ import java.io.IOException;
 import java.util.Collections;
 import org.json.JSONObject;
 
-public final class MainActivity extends Activity implements PlaybackService.Listener {
+public final class MainActivity extends Activity implements MicrophoneService.Listener {
     private static final String APP_ORIGIN = "https://appassets.androidplatform.net";
-    private static final int AUDIO_PERMISSION = 10, PROJECTION = 11;
+    private static final int AUDIO_PERMISSION = 10;
     private WebView web;
     private volatile boolean protectedWindow;
     private boolean requesting;
@@ -100,32 +98,31 @@ public final class MainActivity extends Activity implements PlaybackService.List
 
     private final class MobileBridge {
         @JavascriptInterface public boolean privacyEnabled() { return protectedWindow; }
-        @JavascriptInterface public void startPlayback() {
+        @JavascriptInterface public void startMicrophone() {
             runOnUiThread(() -> {
                 if (web == null || requesting) return;
                 requesting = true;
-                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                    String[] permissions = Build.VERSION.SDK_INT >= 33
-                            ? new String[]{Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS}
-                            : new String[]{Manifest.permission.RECORD_AUDIO};
-                    requestPermissions(permissions, AUDIO_PERMISSION);
-                } else requestProjection();
+                boolean needsAudio = checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                        != PackageManager.PERMISSION_GRANTED;
+                boolean needsNotifications = Build.VERSION.SDK_INT >= 33
+                        && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                        != PackageManager.PERMISSION_GRANTED;
+                if (needsAudio || needsNotifications) {
+                    if (needsAudio && needsNotifications) {
+                        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO,
+                                Manifest.permission.POST_NOTIFICATIONS}, AUDIO_PERMISSION);
+                    } else {
+                        requestPermissions(new String[]{needsAudio ? Manifest.permission.RECORD_AUDIO
+                                : Manifest.permission.POST_NOTIFICATIONS}, AUDIO_PERMISSION);
+                    }
+                } else MicrophoneService.start(MainActivity.this, MainActivity.this);
             });
         }
-        @JavascriptInterface public void stopPlayback() {
+        @JavascriptInterface public void stopMicrophone() {
             runOnUiThread(() -> {
                 requesting = false;
-                PlaybackService.stop(MainActivity.this);
+                MicrophoneService.stop(MainActivity.this);
             });
-        }
-    }
-
-    private void requestProjection() {
-        try {
-            MediaProjectionManager manager = getSystemService(MediaProjectionManager.class);
-            startActivityForResult(manager.createScreenCaptureIntent(), PROJECTION);
-        } catch (RuntimeException unavailable) {
-            onStopped("Playback capture is unavailable on this device.");
         }
     }
 
@@ -133,13 +130,8 @@ public final class MainActivity extends Activity implements PlaybackService.List
         super.onRequestPermissionsResult(code, permissions, results);
         if (code != AUDIO_PERMISSION || !requesting) return;
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            requestProjection();
-        } else onStopped("Android requires audio permission to capture playback.");
-    }
-
-    @Override protected void onActivityResult(int code, int result, Intent data) {
-        super.onActivityResult(code, result, data);
-        if (code == PROJECTION && requesting) PlaybackService.start(this, result, data, this);
+            MicrophoneService.start(this, this);
+        } else onStopped("Android requires microphone permission to listen.");
     }
 
     @Override public void onStarted() { requesting = false; emit("started", ""); }
@@ -147,7 +139,7 @@ public final class MainActivity extends Activity implements PlaybackService.List
     @Override public void onStopped(String reason) { requesting = false; emit("stopped", reason); }
 
     @Override protected void onDestroy() {
-        PlaybackService.stop(this);
+        MicrophoneService.stop(this);
         web.removeJavascriptInterface("HetAIAndroid");
         ((FrameLayout)web.getParent()).removeView(web);
         web.destroy();

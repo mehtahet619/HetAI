@@ -11,7 +11,8 @@
     "dev": "concurrently -k \"vite\" \"wait-on http://127.0.0.1:5173 http://127.0.0.1:8787/api/health && cross-env VITE_DEV_SERVER_URL=http://127.0.0.1:5173 electron .\" \"tsx server/index.ts\"",
     "dev:desktop": "concurrently -k \"vite\" \"wait-on http://127.0.0.1:5173 && cross-env VITE_DEV_SERVER_URL=http://127.0.0.1:5173 electron .\"",
     "build": "tsc -b && vite build",
-    "build:win": "npm run build && electron-builder --win",
+    "build:win": "npm run build && npm run build:wasapi && electron-builder --win",
+    "build:wasapi": "dotnet publish native/windows-audio-capture/HetAI.AudioCapture.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:PublishTrimmed=true --output native/windows-audio-capture/publish",
     "build:android": "npm run build && node scripts/build-android.mjs",
     "preview": "vite preview",
     "server": "npm run build && tsx server/index.ts",
@@ -28,6 +29,13 @@
       "dist/**/*",
       "electron/**/*",
       "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "native/windows-audio-capture/publish",
+        "to": "audio-capture",
+        "filter": ["HetAI.AudioCapture.exe"]
+      }
     ],
     "win": {
       "target": [

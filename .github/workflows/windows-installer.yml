@@ -20,10 +20,15 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
       - run: npm ci
       - name: Download Electron runtime
         run: node node_modules/electron/install.js
+      - run: npm test
       - run: npm run build
+      - run: npm run build:wasapi
       - run: npx electron-builder --win --publish never
       - name: Upload installer to GitHub release
         env:

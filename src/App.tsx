@@ -22,6 +22,10 @@ declare global {
       minimize: () => Promise<void>;
       setAlwaysOnTop: (enabled: boolean) => Promise<boolean>;
       setCapturePrivacy: (enabled: boolean) => Promise<CapturePrivacy>;
+      startSystemAudio: () => Promise<boolean>;
+      stopSystemAudio: () => Promise<void>;
+      onSystemAudioData: (callback: (pcm: Uint8Array) => void) => () => void;
+      onSystemAudioStopped: (callback: (reason: string) => void) => () => void;
       getDesktopInfo: () => Promise<CapturePrivacy & {
         platform: string;
         version: string;
@@ -49,6 +53,7 @@ export default function App() {
   const [connection, setConnection] = useState(loadConnection);
   const hosted = connection.url !== localServer;
   const needsServer = hosted && !connection.token;
+  const captureSource = android ? "microphone" : window.girgit ? "Windows system audio" : "microphone";
   const [page, setPage] = useState<Page>(needsServer ? "AI Settings" : "Live Assistant");
   const [starting, setStarting] = useState(false);
   const [live, setLive] = useState(false);
@@ -66,7 +71,7 @@ export default function App() {
   const [privacyError, setPrivacyError] = useState("");
   const liveRef = useRef(false);
   const startRequestRef = useRef(0);
-  const systemAudioStreamRef = useRef<MediaStream | null>(null);
+  const audioStreamRef = useRef<MediaStream | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const transcriptionSocketRef = useRef<WebSocket | null>(null);
   const workletNodeRef = useRef<AudioWorkletNode | null>(null);
@@ -112,7 +117,7 @@ export default function App() {
         setStarting(false);
         setRecording(false);
         const reason = (event as CustomEvent<string>).detail;
-        if (reason || wasLive) setPartial(reason || "Playback capture stopped.");
+        if (reason || wasLive) setPartial(reason || "Microphone capture stopped.");
       };
       window.addEventListener("hetai-started", started);
       window.addEventListener("hetai-stopped", stopped);
@@ -199,14 +204,13 @@ export default function App() {
       const audioContext = audioContextRef.current;
       audioContextRef.current = null;
       if (audioContext && audioContext.state !== "closed") void audioContext.close();
-      systemAudioStreamRef.current?.getTracks().forEach(track => track.stop());
-      systemAudioStreamRef.current = null;
+      audioStreamRef.current?.getTracks().forEach(track => track.stop());
+      audioStreamRef.current = null;
       return;
     }
 
-    const stream = systemAudioStreamRef.current;
-    if (!android && (!stream || typeof AudioWorkletNode === "undefined")) {
-      setPartial("System audio streaming is not supported in this runtime.");
+    if (!android && !window.girgit && typeof AudioWorkletNode === "undefined") {
+      setPartial("Microphone streaming is not supported in this runtime.");
       setRecording(false);
       return;
     }
@@ -214,36 +218,43 @@ export default function App() {
     let disposed = false;
     let audioStarted = false;
     let socket: WebSocket;
+    let removeSystemAudioData: (() => void) | null = null;
+    let removeSystemAudioStopped: (() => void) | null = null;
     try {
       const wsUrl = connection.url.replace(/^http/, "ws") + "/api/transcribe/stream";
       socket = hosted ? new WebSocket(wsUrl, ["hetai", "auth." + connection.token]) : new WebSocket(wsUrl);
       socket.binaryType = "arraybuffer";
       transcriptionSocketRef.current = socket;
     } catch (error) {
-      android?.stopPlayback();
+      android?.stopMicrophone();
       setPartial(error instanceof Error ? error.message : "Could not connect to NVIDIA transcription.");
+      setStarting(false);
       setRecording(false);
       return;
     }
 
-    const sendPlayback = (event: Event) => {
+    const sendMicrophone = (event: Event) => {
       if (!audioStarted || disposed || socket.readyState !== WebSocket.OPEN) return;
       if (socket.bufferedAmount > 256 * 1024) {
-        setPartial("Network is falling behind. Playback stopped.");
+        setPartial("Network is falling behind. Microphone capture stopped.");
         setRecording(false);
         return;
       }
       const data = atob((event as CustomEvent<string>).detail);
       socket.send(Uint8Array.from(data, c => c.charCodeAt(0)));
     };
-    const startAudioWorklet = async () => {
-      if (audioStarted || disposed || !liveRef.current) return;
-      audioStarted = true;
-      if (android) {
-        window.addEventListener("hetai-audio", sendPlayback);
-        setPartial("Listening to eligible media and game audio.");
+    const sendSystemAudio = (pcm: Uint8Array) => {
+      if (!audioStarted || disposed || socket.readyState !== WebSocket.OPEN) return;
+      if (socket.bufferedAmount > 256 * 1024) {
+        setPartial("Network is falling behind. System-audio capture stopped.");
+        setRecording(false);
         return;
       }
+      const copy = new Uint8Array(pcm.byteLength);
+      copy.set(pcm);
+      socket.send(copy.buffer);
+    };
+    const startMicrophoneWorklet = async (stream: MediaStream) => {
       const context = new AudioContext();
       audioContextRef.current = context;
       const workletSource = `
@@ -282,10 +293,11 @@ export default function App() {
       }
       if (disposed || !liveRef.current) {
         await context.close();
+        stream.getTracks().forEach(track => track.stop());
         return;
       }
       await context.resume();
-      const source = context.createMediaStreamSource(stream!);
+      const source = context.createMediaStreamSource(stream);
       const processor = new AudioWorkletNode(context, "girgit-audio-capture");
       const mutedOutput = context.createGain();
       mutedOutput.gain.value = 0;
@@ -303,7 +315,52 @@ export default function App() {
       processor.connect(mutedOutput);
       mutedOutput.connect(context.destination);
       workletNodeRef.current = processor;
-      setPartial("System audio active; streaming to NVIDIA Nemotron 3.5 ASR.");
+      setStarting(false);
+      setPartial("Microphone active; audio is streaming to NVIDIA Nemotron 3.5 ASR.");
+    };
+    const startAudioWorklet = async () => {
+      if (audioStarted || disposed || !liveRef.current) return;
+      audioStarted = true;
+      if (android) {
+        window.addEventListener("hetai-audio", sendMicrophone);
+        setPartial("Requesting Android microphone permission…");
+        android.startMicrophone();
+        return;
+      }
+      if (window.girgit) {
+        removeSystemAudioData = window.girgit.onSystemAudioData(sendSystemAudio);
+        removeSystemAudioStopped = window.girgit.onSystemAudioStopped(reason => {
+          if (!liveRef.current) return;
+          setPartial(reason || "Windows system-audio capture stopped.");
+          setStarting(false);
+          setRecording(false);
+        });
+        const allowed = await window.girgit.startSystemAudio();
+        if (!allowed) throw new Error("System-audio capture was not approved.");
+        if (disposed || !liveRef.current) {
+          await window.girgit.stopSystemAudio();
+          return;
+        }
+        setStarting(false);
+        setPartial("Windows system audio active; streaming to NVIDIA for transcription.");
+        return;
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      if (disposed || !liveRef.current) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
+      audioStreamRef.current = stream;
+      for (const track of stream.getAudioTracks()) {
+        track.addEventListener("ended", () => {
+          if (liveRef.current) {
+            setPartial("Microphone capture ended.");
+            setStarting(false);
+            setRecording(false);
+          }
+        }, { once: true });
+      }
+      await startMicrophoneWorklet(stream);
     };
 
     socket.onopen = () => setPartial(hosted ? "Connecting to NVIDIA transcription…" : "Connected locally; establishing NVIDIA transcription stream...");
@@ -319,6 +376,7 @@ export default function App() {
       if (payload.type === "ready") {
         void startAudioWorklet().catch(error => {
           setPartial(error instanceof Error ? error.message : "Could not start live audio processing.");
+          setStarting(false);
           setRecording(false);
         });
       } else if (payload.type === "partial" && payload.text) {
@@ -340,20 +398,29 @@ export default function App() {
     socket.onerror = () => {
       if (liveRef.current) {
         setPartial("Could not connect to NVIDIA transcription. Check the server and internet connection.");
+        setStarting(false);
         setRecording(false);
       }
     };
     socket.onclose = event => {
       if (liveRef.current) {
         setPartial(event.reason || "NVIDIA transcription stream closed.");
+        setStarting(false);
         setRecording(false);
       }
     };
 
     return () => {
       disposed = true;
-      window.removeEventListener("hetai-audio", sendPlayback);
-      android?.stopPlayback();
+      window.removeEventListener("hetai-audio", sendMicrophone);
+      android?.stopMicrophone();
+      removeSystemAudioData?.();
+      removeSystemAudioStopped?.();
+      if (window.girgit) {
+        void window.girgit.stopSystemAudio().catch(error => {
+          console.error("Could not stop Windows system-audio capture:", error);
+        });
+      }
       socket.close();
       if (transcriptionSocketRef.current === socket) transcriptionSocketRef.current = null;
       workletNodeRef.current?.disconnect();
@@ -361,8 +428,8 @@ export default function App() {
       const audioContext = audioContextRef.current;
       audioContextRef.current = null;
       if (audioContext && audioContext.state !== "closed") void audioContext.close();
-      stream?.getTracks().forEach(track => track.stop());
-      if (systemAudioStreamRef.current === stream) systemAudioStreamRef.current = null;
+      audioStreamRef.current?.getTracks().forEach(track => track.stop());
+      audioStreamRef.current = null;
     };
   }, [live, connection]);
 
@@ -378,12 +445,12 @@ export default function App() {
     const requestId = ++startRequestRef.current;
     setRequestError("");
     setPartial("Checking NVIDIA transcription service...");
-    if (!android && !navigator.mediaDevices?.getDisplayMedia) {
-      setRequestError("This runtime cannot request system audio capture.");
+    if (!android && !window.girgit && !navigator.mediaDevices?.getUserMedia) {
+      setRequestError("This runtime cannot request microphone audio capture.");
       return;
     }
     try {
-      if (android || hosted) setStarting(true);
+      setStarting(true);
       const warmup = await fetch(connection.url + "/api/transcribe/warmup", {
         method: "POST", headers: authHeaders(connection), redirect: "error",
       });
@@ -392,46 +459,13 @@ export default function App() {
         throw new Error(data?.error || "Could not reach the NVIDIA transcription service.");
       }
       if (requestId !== startRequestRef.current) return;
-      setPartial("Requesting system audio permission...");
-      if (android) {
-        android.startPlayback();
-        return;
-      }
-      const stream = await navigator.mediaDevices.getDisplayMedia({
-        audio: true,
-        video: { displaySurface: "monitor" },
-        systemAudio: "include",
-      } as DisplayMediaStreamOptions & { systemAudio: "include" });
-      if (requestId !== startRequestRef.current) {
-        stream.getTracks().forEach(track => track.stop());
-        return;
-      }
-      const audioTracks = stream.getAudioTracks();
-      if (audioTracks.length === 0 || audioTracks.some(track => track.readyState !== "live")) {
-        stream.getTracks().forEach(track => track.stop());
-        throw new Error(window.girgit
-          ? "Windows did not provide a live system-audio track. Make sure audio is playing, then click Resume listening to retry."
-          : "No system-audio track was shared. Click Resume listening, choose Entire screen, and turn on Share system audio in the screen-share dialog.");
-      }
-      stream.getVideoTracks().forEach(track => track.stop());
-      for (const track of audioTracks) {
-        track.addEventListener("ended", () => {
-          if (liveRef.current) {
-            setPartial("System audio capture ended.");
-            setRecording(false);
-          }
-        }, { once: true });
-      }
-      systemAudioStreamRef.current = stream;
-      setPartial("");
+      setPartial("Preparing audio-only capture…");
       setRecording(true);
     } catch (error) {
       setStarting(false);
       if (requestId === startRequestRef.current) {
-        setPartial(error instanceof Error ? error.message : "Could not start NVIDIA system audio transcription.");
+        setPartial(error instanceof Error ? error.message : "Could not start audio transcription.");
       }
-    } finally {
-      if (!android) setStarting(false);
     }
   };
 
@@ -452,7 +486,7 @@ export default function App() {
       : !desktopInfo ? "Checking…" : !supported ? "Unavailable"
       : changingPrivacy ? "Updating…" : desktopInfo.captureExclusionEnabled === null ? "Unknown"
       : desktopInfo.captureExclusionEnabled ? "On" : "Off";
-    const privacyDetail = android ? "Always on. Android blocks the HetAI window in supported captures. The separate audio-capture consent prompt is required by Android."
+    const privacyDetail = android ? "Always on. Android blocks the HetAI window in supported captures. Microphone permission and the foreground notification indicate when listening is active."
       : supported
       ? "Ask Windows to exclude HetAI from screenshots and screen shares. Some capture tools may still show it."
       : "Requires the Windows desktop app on Windows 10 version 2004 or later.";
@@ -460,7 +494,7 @@ export default function App() {
       <main className="assistant">
         <div className="assistant-head">
           <div>
-            <div className="eyebrow"><span className={`status-dot ${live ? "" : "paused"}`} /> {live ? "SYSTEM AUDIO ACTIVE" : "SYSTEM AUDIO OFF"}</div>
+            <div className="eyebrow"><span className={`status-dot ${live && !starting ? "" : "paused"}`} /> {live ? starting ? "AUDIO SETUP" : `${captureSource.toUpperCase()} ACTIVE` : "AUDIO OFF"}</div>
             <h1>{sessionName}</h1>
           </div>
           <div className="head-actions">
@@ -475,11 +509,15 @@ export default function App() {
         </div>
         <section className="live-card">
           <div className="live-card-head">
-            <span>{live ? "Live transcription" : "Transcription paused"}</span>
+            <span>{live ? starting ? "Starting audio capture" : "Live transcription" : "Transcription paused"}</span>
             <span className="latency">{live ? `${String(Math.floor(elapsedSeconds / 60)).padStart(2, "0")}:${String(elapsedSeconds % 60).padStart(2, "0")} elapsed` : "Ready"}</span>
           </div>
-          <div className="transcript"><span className={`pulse ${live ? "" : "paused"}`} />{partial || (live ? "Listening for system audio..." : hosted ? "Start listening or type a question below." : "System audio is off. Listening starts automatically when ready.")}</div>
-          <small className="audio-disclosure">{android ? "Android may show a screen-capture prompt for playback audio. HetAI reads eligible audio only and never reads or sends screen video. Calls and microphone audio are excluded." : "System audio is sent to NVIDIA for transcription; your microphone is not captured. Answers are generated only when you press Enter."}</small>
+          <div className="transcript"><span className={`pulse ${live && !starting ? "" : "paused"}`} />{partial || (live ? `Listening to ${captureSource}…` : hosted ? "Start listening or type a question below." : "Audio capture is off. Listening starts automatically when ready.")}</div>
+          <small className="audio-disclosure">{android
+            ? "Android requires microphone permission and shows a foreground notification while listening. Microphone audio is streamed to NVIDIA for transcription; no screen video is captured."
+            : window.girgit
+              ? "Windows asks before capturing system playback audio and shows the active status here. Audio is streamed to NVIDIA for transcription; HetAI does not save it."
+              : "The browser asks for microphone permission and shows its recording indicator. Microphone audio is streamed to NVIDIA for transcription; no screen video is captured."}</small>
         </section>
         <section className="conversation">
           {messages.length === 0 && <div className="empty">Questions and answers will appear here.</div>}
@@ -521,7 +559,7 @@ export default function App() {
         <footer className="session-footer">
           <button className="primary-control" disabled={starting} onClick={() => {
             if (!live) return void startRecording();
-            if (android) setPartial("Playback capture paused.");
+            if (android) setPartial("Microphone capture paused.");
             setRecording(false);
           }}>
             {live ? <Pause size={16} /> : <Play size={16} />}
@@ -541,7 +579,7 @@ export default function App() {
     );
     if (page === "Home") return (
       <main className="dashboard"><div className="page-title"><div><div className="eyebrow">GOOD EVENING</div><h1>Ready for your next conversation</h1></div></div>
-        <button className="start-card" onClick={() => setPage("Live Assistant")}><span className="start-icon"><Volume2 /></span><span><strong>Open live assistant</strong><small>{hosted ? "Type a question or start listening" : "System audio transcription starts automatically"}</small></span><ChevronRight /></button>
+        <button className="start-card" onClick={() => setPage("Live Assistant")}><span className="start-icon"><Volume2 /></span><span><strong>Open live assistant</strong><small>{hosted ? "Type a question or start listening" : "Windows system-audio transcription starts automatically"}</small></span><ChevronRight /></button>
       </main>
     );
     if (page === "History") return <main className="dashboard"><h1>Session history</h1><div className="setting-card">Technical interview · 12 messages · Today</div></main>;
@@ -587,7 +625,11 @@ export default function App() {
         </div>
       </main>
     );
-    if (page === "Audio Settings") return <main className="dashboard"><h1>Audio settings</h1><div className="setting-card"><Volume2 size={18}/><div><strong>System audio</strong><small>{android ? "Tap Start listening in Live Assistant. Android requires a system screen-capture consent for playback audio. HetAI captures audio only; it does not read or send screen video. Only eligible media and game audio is streamed. Tap Pause or use the notification to stop." : "Windows playback loopback; microphone is not captured"}</small></div></div></main>;
+    if (page === "Audio Settings") return <main className="dashboard"><h1>Audio settings</h1><div className="setting-card"><Volume2 size={18}/><div><strong>{captureSource === "Windows system audio" ? "System audio" : "Microphone"}</strong><small>{android
+      ? "Tap Start listening to grant Android microphone permission. HetAI captures microphone audio only; Android shows a persistent notification while listening. Tap Pause or Stop in the notification to end capture."
+      : window.girgit
+        ? "Windows WASAPI loopback captures audio playing through the default output. HetAI asks before starting; no screen capture or microphone access is used."
+        : "The browser microphone is used for audio-only listening. Grant microphone permission in the browser; no screen capture is requested."}</small></div></div></main>;
     return <main className="dashboard"><h1>Account</h1><div className="setting-card"><UserRound size={18}/><div><strong>Local workspace</strong><small>No cloud account connected</small></div></div></main>;
   }, [page, live, partial, messages, sessionName, provider, model, desktopInfo, changingPrivacy, privacyError, question, isAnswering, requestError, elapsedSeconds, connection, starting]);
 

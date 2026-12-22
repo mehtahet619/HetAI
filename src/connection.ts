@@ -2,8 +2,8 @@ declare global {
   interface Window {
     HetAIAndroid?: {
       privacyEnabled(): boolean;
-      startPlayback(): void;
-      stopPlayback(): void;
+      startMicrophone(): void;
+      stopMicrophone(): void;
     };
   }
 }

@@ -17,6 +17,9 @@ dist-ssr
 .run/
 .dist/
 release/
+native/windows-audio-capture/bin/
+native/windows-audio-capture/obj/
+native/windows-audio-capture/publish/
 .venv/
 __pycache__/
 *.tsbuildinfo
