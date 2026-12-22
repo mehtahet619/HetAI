@@ -21,7 +21,10 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm run build:win
+      - name: Download Electron runtime
+        run: node node_modules/electron/install.js
+      - run: npm run build
+      - run: npx electron-builder --win --publish never
       - name: Upload installer to GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
