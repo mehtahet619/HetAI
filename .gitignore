@@ -28,7 +28,6 @@ __pycache__/
 *.apk
 *.exe
 *.key
-*.local
 
 # Editor directories and files
 .vscode/*
