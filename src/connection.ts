@@ -2,7 +2,6 @@ declare global {
   interface Window {
     HetAIAndroid?: {
       privacyEnabled(): boolean;
-      setPrivacy(enabled: boolean): void;
       startPlayback(): void;
       stopPlayback(): void;
     };
@@ -61,21 +60,4 @@ export function saveConnection(connection: Connection) {
   localStorage.setItem("hetai.server", connection.url);
   if (connection.token) localStorage.setItem("hetai.access", connection.token);
   else localStorage.removeItem("hetai.access");
-}
-
-export function changeAndroidPrivacy(enabled: boolean): Promise<boolean> {
-  return new Promise((resolve, reject) => {
-    const finish = (event: Event) => {
-      clearTimeout(timer);
-      const value = (event as CustomEvent<string>).detail === "true";
-      if (value === enabled) resolve(value);
-      else reject(new Error("Android did not confirm the change."));
-    };
-    const timer = setTimeout(() => {
-      window.removeEventListener("hetai-privacy", finish);
-      reject(new Error("No response from Android."));
-    }, 3000);
-    window.addEventListener("hetai-privacy", finish, { once: true });
-    android!.setPrivacy(enabled);
-  });
 }

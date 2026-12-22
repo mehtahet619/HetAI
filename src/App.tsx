@@ -5,7 +5,7 @@ import {
   Volume2,
 } from "lucide-react";
 import { floatToPcm16, resampleToMono } from "./audio-resample";
-import { android, authHeaders, changeAndroidPrivacy, loadConnection, localServer, saveConnection, type Connection } from "./connection";
+import { android, authHeaders, loadConnection, localServer, saveConnection, type Connection } from "./connection";
 import { ServerSettings } from "./ServerSettings";
 
 type Message = { id: string; role: "user" | "assistant"; content: string; time: string };
@@ -128,12 +128,11 @@ export default function App() {
   }, []);
 
   const changePrivacy = async (enabled: boolean) => {
-    if (!desktopInfo?.captureExclusionSupported || changingPrivacy) return;
+    if (android || !desktopInfo?.captureExclusionSupported || changingPrivacy) return;
     setChangingPrivacy(true);
     setPrivacyError("");
     try {
-      const result = android ? { captureExclusionEnabled: await changeAndroidPrivacy(enabled) }
-        : await window.girgit!.setCapturePrivacy(enabled);
+      const result = await window.girgit!.setCapturePrivacy(enabled);
       setDesktopInfo(info => info && { ...info, ...result });
     } catch {
       setPrivacyError("Could not confirm the change. Check your capture before sharing.");
@@ -453,7 +452,7 @@ export default function App() {
       : !desktopInfo ? "Checking…" : !supported ? "Unavailable"
       : changingPrivacy ? "Updating…" : desktopInfo.captureExclusionEnabled === null ? "Unknown"
       : desktopInfo.captureExclusionEnabled ? "On" : "Off";
-    const privacyDetail = android ? "Ask Android to block screenshots and screen sharing of HetAI. Results vary by device."
+    const privacyDetail = android ? "Always on. Android blocks the HetAI window in supported captures. The separate audio-capture consent prompt is required by Android."
       : supported
       ? "Ask Windows to exclude HetAI from screenshots and screen shares. Some capture tools may still show it."
       : "Requires the Windows desktop app on Windows 10 version 2004 or later.";
@@ -480,7 +479,7 @@ export default function App() {
             <span className="latency">{live ? `${String(Math.floor(elapsedSeconds / 60)).padStart(2, "0")}:${String(elapsedSeconds % 60).padStart(2, "0")} elapsed` : "Ready"}</span>
           </div>
           <div className="transcript"><span className={`pulse ${live ? "" : "paused"}`} />{partial || (live ? "Listening for system audio..." : hosted ? "Start listening or type a question below." : "System audio is off. Listening starts automatically when ready.")}</div>
-          <small className="audio-disclosure">{android ? "Supported media and game audio goes to NVIDIA through your server. Calls and microphone audio are excluded." : "System audio is sent to NVIDIA for transcription; your microphone is not captured. Answers are generated only when you press Enter."}</small>
+          <small className="audio-disclosure">{android ? "Android may show a screen-capture prompt for playback audio. HetAI reads eligible audio only and never reads or sends screen video. Calls and microphone audio are excluded." : "System audio is sent to NVIDIA for transcription; your microphone is not captured. Answers are generated only when you press Enter."}</small>
         </section>
         <section className="conversation">
           {messages.length === 0 && <div className="empty">Questions and answers will appear here.</div>}
@@ -581,14 +580,14 @@ export default function App() {
             {privacyWarning && <small role="alert">{privacyWarning}</small>}
           </div>
           <span role="status">{privacyState}</span>
-          <button className="privacy-switch" role="switch" aria-labelledby="capture-label"
+          {!android && <button className="privacy-switch" role="switch" aria-labelledby="capture-label"
             aria-describedby="capture-detail" aria-checked={desktopInfo?.captureExclusionEnabled ?? false}
             disabled={!supported || changingPrivacy}
-            onClick={() => void changePrivacy(!desktopInfo?.captureExclusionEnabled)} />
+            onClick={() => void changePrivacy(!desktopInfo?.captureExclusionEnabled)} />}
         </div>
       </main>
     );
-    if (page === "Audio Settings") return <main className="dashboard"><h1>Audio settings</h1><div className="setting-card"><Volume2 size={18}/><div><strong>System audio</strong><small>{android ? "Tap Start listening in Live Assistant. Android requires audio and screen capture permission for playback. Only audio from apps that allow capture is streamed. HetAI does not record the microphone or screen video. Tap Pause or use the notification to stop." : "Windows playback loopback; microphone is not captured"}</small></div></div></main>;
+    if (page === "Audio Settings") return <main className="dashboard"><h1>Audio settings</h1><div className="setting-card"><Volume2 size={18}/><div><strong>System audio</strong><small>{android ? "Tap Start listening in Live Assistant. Android requires a system screen-capture consent for playback audio. HetAI captures audio only; it does not read or send screen video. Only eligible media and game audio is streamed. Tap Pause or use the notification to stop." : "Windows playback loopback; microphone is not captured"}</small></div></div></main>;
     return <main className="dashboard"><h1>Account</h1><div className="setting-card"><UserRound size={18}/><div><strong>Local workspace</strong><small>No cloud account connected</small></div></div></main>;
   }, [page, live, partial, messages, sessionName, provider, model, desktopInfo, changingPrivacy, privacyError, question, isAnswering, requestError, elapsedSeconds, connection, starting]);
 

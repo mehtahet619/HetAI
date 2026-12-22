@@ -15,7 +15,7 @@ Hosted requests send the question and up to eight recent messages through the se
 
 **Start listening** requests Android audio permission and system capture consent. Android may describe its MediaProjection consent dialog as screen capture; Android requires this grant for playback-audio capture. HetAI reads eligible media and game audio only: it does not create a virtual display, read video frames, open the microphone or send screen video. Source apps can block playback capture. Calls are excluded. Use **Pause** or the notification's **Stop** action to end playback capture.
 
-**Privacy Settings → Screen Capture Privacy** controls Android's [FLAG_SECURE](https://developer.android.com/security/fraud-prevention/activities) on the HetAI activity. It starts enabled and is saved locally. A screenshot or screen share may be blocked or blank. Results depend on Android, the device and the capture path. This switch is independent of playback permission.
+Android keeps [FLAG_SECURE](https://developer.android.com/security/fraud-prevention/activities) enabled on the HetAI activity at all times. This blocks the HetAI window from supported screenshots and screen captures; results still depend on Android, the device and the capture path. This protection does not suppress the separate system consent prompt required for playback-audio capture.
 
 On the browser version, **Start listening** uses the browser's screen-sharing permission dialog because browser system-audio capture is provided through `getDisplayMedia`. Choose a screen and enable system audio if the browser offers that option. HetAI stops the video tracks and sends audio only. The browser build cannot apply the native screen-capture privacy setting; use the Android or Windows app for its platform privacy controls. On Windows, the app asks separately for system-audio permission and uses Windows content protection for supported screen-capture paths.
 
@@ -43,7 +43,7 @@ HetAI captures Windows system playback using Electron's documented desktop-captu
 
 ## Screen Capture Privacy
 
-Open **Privacy Settings → Screen Capture Privacy**, or click the privacy status in the Live Assistant footer. On Windows 10 version 2004 (build 19041) and later, the switch starts **on** to preserve the previous desktop default. Turn it **off** to allow normal capture again. The choice takes effect on open HetAI windows and is saved locally in `screen-capture-privacy.json` in Electron's user data folder. The desktop control is disabled in a browser, on other desktop operating systems, and on older or unrecognized Windows builds.
+On Android, FLAG_SECURE is always enabled. On Windows, open **Privacy Settings → Screen Capture Privacy**, or click the privacy status in the Live Assistant footer. On Windows 10 version 2004 (build 19041) and later, the switch starts **on** to preserve the previous desktop default. Turn it **off** to allow normal capture again. The choice takes effect on open HetAI windows and is saved locally in `screen-capture-privacy.json` in Electron's user data folder. The desktop control is disabled in a browser, on other desktop operating systems, and on older or unrecognized Windows builds.
 
 HetAI stays visible and interactive on your display. Only HetAI's Electron windows are included. Native system dialogs, notifications, and content behind the window can still appear in a capture. This setting does not control audio, minimize the window, or change other applications. The existing `Ctrl+Shift+G` shortcut hides or shows the window locally.
 

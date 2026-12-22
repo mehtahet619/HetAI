@@ -24,7 +24,6 @@ import org.json.JSONObject;
 
 public final class MainActivity extends Activity implements PlaybackService.Listener {
     private static final String APP_ORIGIN = "https://appassets.androidplatform.net";
-    private static final String PRIVACY = "screenCapturePrivacy";
     private static final int AUDIO_PERMISSION = 10, PROJECTION = 11;
     private WebView web;
     private volatile boolean protectedWindow;
@@ -32,7 +31,7 @@ public final class MainActivity extends Activity implements PlaybackService.List
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        applyPrivacy(getPreferences(MODE_PRIVATE).getBoolean(PRIVACY, true));
+        applyPrivacy();
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(0xff090b0f);
         if (Build.VERSION.SDK_INT >= 30) {
@@ -88,10 +87,9 @@ public final class MainActivity extends Activity implements PlaybackService.List
         }
     }
 
-    private void applyPrivacy(boolean enabled) {
+    private void applyPrivacy() {
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         int flag = WindowManager.LayoutParams.FLAG_SECURE;
-        if (enabled) getWindow().addFlags(flag);
-        else getWindow().clearFlags(flag);
         protectedWindow = (getWindow().getAttributes().flags & flag) != 0;
     }
 
@@ -102,14 +100,6 @@ public final class MainActivity extends Activity implements PlaybackService.List
 
     private final class MobileBridge {
         @JavascriptInterface public boolean privacyEnabled() { return protectedWindow; }
-        @JavascriptInterface public void setPrivacy(boolean enabled) {
-            runOnUiThread(() -> {
-                if (web == null) return;
-                applyPrivacy(enabled);
-                getPreferences(MODE_PRIVATE).edit().putBoolean(PRIVACY, protectedWindow).apply();
-                emit("privacy", Boolean.toString(protectedWindow));
-            });
-        }
         @JavascriptInterface public void startPlayback() {
             runOnUiThread(() -> {
                 if (web == null || requesting) return;
