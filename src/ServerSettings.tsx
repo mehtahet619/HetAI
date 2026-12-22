@@ -39,6 +39,7 @@ export function ServerSettings({ current, busy, onSave }: {
         <input type="password" value={token} placeholder="Server access code" autoComplete="off"
           onChange={event => setToken(event.target.value)} disabled={busy || pending} />
       </label>
+      <small>Enter the HETAI_ACCESS_TOKEN from your Render service's Environment settings. This is separate from your AI provider API key.</small>
       <small>Only connect a server you trust. It receives your access code, questions, recent context and approved playback audio. Changing servers clears this conversation.</small>
       {busy && <small>Pause listening and wait for any answer to finish before switching servers.</small>}
       {error && <small role="alert">{error}</small>}
