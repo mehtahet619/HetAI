@@ -568,7 +568,7 @@ export default function App() {
               : <>{hosted && <option>{hostedDefaultModel}</option>}<option>openai/gpt-4o-mini</option><option>anthropic/claude-3.5-sonnet</option></>}
       </select></label>
     </div>
-      {(android || window.girgit) && <ServerSettings current={connection} onSave={configureServer} busy={live || starting || isAnswering} />}
+      {(android || window.girgit || hosted) && <ServerSettings current={connection} onSave={configureServer} busy={live || starting || isAnswering} />}
     </main>;
     if (page === "Privacy Settings") return (
       <main className="dashboard">
