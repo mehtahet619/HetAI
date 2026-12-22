@@ -2,7 +2,7 @@
   "name": "hetai",
   "productName": "HetAI",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Privacy-first desktop AI conversation assistant",
   "author": "HetAI",
   "type": "module",

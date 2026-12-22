@@ -1,11 +1,11 @@
 # HetAI
 
-HetAI is a conversation assistant with a browser interface, an Electron desktop app and a native Android shell. The hosted Render service serves the web interface and API together at `https://hetai-api.onrender.com/`.
+HetAI is a conversation assistant with a browser interface, an Electron desktop app and a native Android shell. The hosted Render service serves the web interface and API together at `https://hetai-api.onrender.com/`. Download the Windows installer and Android APK from the [latest GitHub release](https://github.com/mehtahet619/HetAI/releases/latest).
 
 ## Install and connect
 
-1. On 64-bit Windows, run `HetAI-1.0.0-Setup.exe`. The installer is unsigned. For the original local mode, start the server with `npm run server` from a configured checkout. To use the hosted service instead, open **AI Settings** and pause listening first if necessary.
-2. On Android 10 or later, use a current Android System WebView and install `HetAI-1.0.0.apk`. This is a development-signed sideload build. Android opens **AI Settings** on first launch. An APK cannot run on iOS.
+1. On 64-bit Windows, run `HetAI-1.0.1-Setup.exe`. The installer is unsigned. For the original local mode, start the server with `npm run server` from a configured checkout. To use the hosted service instead, open **AI Settings** and pause listening first if necessary.
+2. On Android 10 or later, use a current Android System WebView and install `HetAI-1.0.1.apk`. This is a development-signed sideload build. Android opens **AI Settings** on first launch. An APK cannot run on iOS.
 3. For hosted mode, verify the prefilled address `https://hetai-api.onrender.com`, enter the private HetAI access code and choose **Connect and save**. The code is the server's `HETAI_ACCESS_TOKEN`, separate from the provider keys. Keep it private. The app saves the address and code in local app storage. Use **Disconnect** on Android or **Use this PC** on Windows to remove the saved code. Switching servers clears the current conversation.
 4. Type a question and press **Send** on Android or Enter on Windows. Hosted mode uses OpenRouter's `openrouter/free` by default. Model availability and limits vary. Other OpenRouter choices may require paid credits. The free Render service can take time to wake up.
 
@@ -13,9 +13,13 @@ Hosted requests send the question and up to eight recent messages through the se
 
 ### Android permissions and privacy
 
-**Start listening** requests Android audio permission and system capture consent. The foreground service uses [AudioPlaybackCapture](https://developer.android.com/media/platform/av-capture) for eligible media and game playback. Source apps can block capture. HetAI does not open the microphone or create a video stream. Calls are excluded. Use **Pause** or the notification's **Stop** action to end playback capture.
+**Start listening** requests Android audio permission and system capture consent. Android may describe its MediaProjection consent dialog as screen capture; Android requires this grant for playback-audio capture. HetAI reads eligible media and game audio only: it does not create a virtual display, read video frames, open the microphone or send screen video. Source apps can block playback capture. Calls are excluded. Use **Pause** or the notification's **Stop** action to end playback capture.
 
 **Privacy Settings → Screen Capture Privacy** controls Android's [FLAG_SECURE](https://developer.android.com/security/fraud-prevention/activities) on the HetAI activity. It starts enabled and is saved locally. A screenshot or screen share may be blocked or blank. Results depend on Android, the device and the capture path. This switch is independent of playback permission.
+
+On the browser version, **Start listening** uses the browser's screen-sharing permission dialog because browser system-audio capture is provided through `getDisplayMedia`. Choose a screen and enable system audio if the browser offers that option. HetAI stops the video tracks and sends audio only. The browser build cannot apply the native screen-capture privacy setting; use the Android or Windows app for its platform privacy controls. On Windows, the app asks separately for system-audio permission and uses Windows content protection for supported screen-capture paths.
+
+These permission prompts are required by the operating system or browser and cannot be suppressed by HetAI. Screen Capture Privacy hides the HetAI app window from supported capture paths; it does not hide system dialogs, guarantee invisibility in every sharing app, or stop audio capture. Verify the result in the specific screen-sharing app before relying on it.
 
 ### Hosted web app and server
 
@@ -65,9 +69,9 @@ To repeat, run `npm test` and `npm run build`. Open the desktop app with non-sen
 
 ## Production build
 
-Run `npm ci` from a checkout on a machine with Node.js 24. Use `npm run build:win` on Windows to create `release/HetAI-1.0.0-Setup.exe`. With an existing matching x64 Electron runtime in `release/win-unpacked` and NSIS 3 available, `npm run build` followed by `node scripts/build-windows-installer.mjs` reuses the runtime and verifies the app archive before packaging.
+Run `npm ci` from a checkout on a machine with Node.js 24. Use `npm run build:win` on Windows to create `release/HetAI-1.0.1-Setup.exe`. With an existing matching x64 Electron runtime in `release/win-unpacked` and NSIS 3 available, `npm run build` followed by `node scripts/build-windows-installer.mjs` reuses the runtime and verifies the app archive before packaging.
 
-Use `npm run build:android` with a JDK, Android SDK platform 36 and Build Tools 36.0.0 to create `release/HetAI-1.0.0.apk`. The script uses the existing Android debug keystore for sideloading, then verifies alignment and signing. For your own signing key, set `HETAI_KEYSTORE`, `HETAI_KEY_ALIAS`, `HETAI_STORE_PASSWORD` and optionally `HETAI_KEY_PASSWORD` outside the repository. Keep the same signing key to update an installed app. Only the public server URL can be set at build time via `VITE_HETAI_SERVER`.
+Use `npm run build:android` with a JDK, Android SDK platform 36 and Build Tools 36.0.0 to create `release/HetAI-1.0.1.apk`. The script uses the existing Android debug keystore for sideloading, then verifies alignment and signing. For your own signing key, set `HETAI_KEYSTORE`, `HETAI_KEY_ALIAS`, `HETAI_STORE_PASSWORD` and optionally `HETAI_KEY_PASSWORD` outside the repository. Keep the same signing key to update an installed app. Only the public server URL can be set at build time via `VITE_HETAI_SERVER`.
 
 ## Answer provider fallback
 
